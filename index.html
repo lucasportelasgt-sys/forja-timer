@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1D1C21">
+  <meta name="description" content="Forja Timer: timer de treinos HIIT, intervalados e em circuito. Forje o seu treino.">
+  <title>Forja Timer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icones/favicon-32.png">
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Forja Timer">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <img class="marca-icone" src="icones/marca-64.png" alt="" width="42" height="42">
+      <div>
+        <div class="marca-nome">Forja <b>Timer</b></div>
+        <div class="marca-sub">Forje o seu treino</div>
+      </div>
+    </div>
+    <nav class="abas" role="tablist">
+      <button type="button" role="tab" data-aba="treinos">Meus treinos</button>
+      <button type="button" role="tab" data-aba="montar">Montar</button>
+    </nav>
+  </header>
+
+  <main class="conteudo">
+    <section id="v-treinos" hidden></section>
+    <section id="v-montar" hidden></section>
+  </main>
+
+  <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+
+  <script src="js/modelo.js"></script>
+  <script src="js/armazenamento.js"></script>
+  <script src="js/relogio.js"></script>
+  <script src="js/sinais.js"></script>
+  <script src="js/treinar.js"></script>
+  <script src="js/montar.js"></script>
+  <script src="js/treinos.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
