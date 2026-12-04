@@ -7,7 +7,7 @@
  *
  * Se mudar a lista de ARQUIVOS, aumente o número da VERSAO.
  */
-const VERSAO = 'forja-timer-v5';
+const VERSAO = 'forja-timer-v6';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -32,7 +32,11 @@ const ARQUIVOS = [
 
 self.addEventListener('install', function (ev) {
   ev.waitUntil(
-    caches.open(VERSAO).then(function (c) { return c.addAll(ARQUIVOS); }).then(function () { return self.skipWaiting(); })
+    // cache: 'reload' = busca na internet, nunca na memória do navegador
+    // (senão a versão nova podia guardar arquivos antigos)
+    caches.open(VERSAO).then(function (c) {
+      return c.addAll(ARQUIVOS.map(function (u) { return new Request(u, { cache: 'reload' }); }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
@@ -56,7 +60,8 @@ self.addEventListener('fetch', function (ev) {
   ev.respondWith(
     caches.open(VERSAO).then(function (cache) {
       return cache.match(chave, { ignoreSearch: true }).then(function (guardado) {
-        const daRede = fetch(req).then(function (resp) {
+        // 'no-cache' = sempre confere com a internet se há versão nova
+        const daRede = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (resp) {
           if (resp && resp.ok) cache.put(chave, resp.clone());
           return resp;
         }).catch(function () { return guardado; });
