@@ -269,6 +269,19 @@ button { cursor: pointer; }
 .opcoes.claro .opcao { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.35); color: inherit; }
 .opcoes.claro .opcao:not(.ligada) { opacity: .6; text-decoration: line-through; }
 
+/* ===== Janela "Escolher voz" ===== */
+.voz-lista { display: grid; gap: 6px; }
+.voz-item {
+  display: flex; align-items: center; gap: 10px; text-align: left; width: 100%;
+  border: 1px solid var(--linha); background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 15px; color: inherit;
+}
+.voz-item.ligada { border-color: var(--laranja); background: #FFF3E8; }
+.voz-marca { font-size: 18px; color: var(--laranja-escuro); }
+.voz-grupo { display: flex; gap: 6px; }
+.voz-grupo .opcao { flex: 1; padding: 10px; font-size: 15px; }
+.voz-ouvir { width: 100%; margin-top: 16px; padding: 14px; font-size: 16px; }
+.voz-dica { margin-top: 16px; line-height: 1.5; }
+
 /* ===== Tela do treino ===== */
 body.treinando { overflow: hidden; }
 .tela-treino {
