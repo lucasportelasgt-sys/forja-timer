@@ -7,7 +7,7 @@
  *
  * Se mudar a lista de ARQUIVOS, aumente o número da VERSAO.
  */
-const VERSAO = 'forja-timer-v4';
+const VERSAO = 'forja-timer-v5';
 const ARQUIVOS = [
   './',
   './index.html',
