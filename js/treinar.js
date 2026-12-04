@@ -10,6 +10,7 @@
 
   const M = window.Modelo;
   const S = window.Sinais;
+  const TB = window.TelaBloqueada;
 
   const NOMES_FASE = { preparacao: 'Preparação', execucao: 'Execução', transicao: 'Transição', descanso: 'Descanso' };
 
@@ -40,9 +41,85 @@
       bt('som', o.som, '🔊', '🔇', 'Som') +
       bt('voz', o.voz, '🗣️', '🤐', 'Voz') +
       (S.temVibracao() ? bt('vibracao', o.vibracao, '📳', '📴', 'Vibrar') : '') +
+      (TB.suportado ? bt('bloqueio', o.bloqueio, '🔒', '🔓', 'Tela bloqueada') : '') +
+      (claro ? '' : '<button type="button" class="opcao" data-config-voz aria-label="Escolher a voz"><span aria-hidden="true">⚙️</span><span class="txt"> Escolher voz</span></button>') +
       '</div>';
   }
+
+  // ---------- Janela "Escolher voz" ----------
+  const NOMES_VELOCIDADE = { devagar: 'Devagar', normal: 'Normal', rapido: 'Rápido' };
+  const NOMES_TOM = { grave: 'Grave', normal: 'Normal', agudo: 'Agudo' };
+  // "Microsoft Maria - Portuguese (Brazil)" → "Maria"; "Luciana (Aprimorada)" → "Luciana (Aprimorada)"
+  function nomeVoz(n) {
+    const limpo = n.replace(/^(Microsoft|Google|Apple)\s+/i, '')
+      .replace(/\s*-\s*Portug.*$/i, '')
+      .replace(/\s*\((Brazil|Brasil|Portugal)[^)]*\)\s*$/i, '')
+      .replace(/\s*Online\s*\(Natural\)/i, '')
+      .trim();
+    return limpo || n;
+  }
+  function abrirEscolherVoz() {
+    const fundo = document.createElement('div');
+    fundo.className = 'fundo-modal';
+    function grupo(nome, nomes, atual) {
+      return '<div class="voz-grupo" role="group">' + Object.keys(nomes).map(function (k) {
+        return '<button type="button" class="opcao' + (k === atual ? ' ligada' : '') + '" data-voz-' + nome + '="' + k + '" aria-pressed="' + (k === atual) + '">' + nomes[k] + '</button>';
+      }).join('') + '</div>';
+    }
+    function corpo() {
+      const vozes = S.vozesPortugues();
+      const atual = S.vozAtual();
+      let lista;
+      if (!('speechSynthesis' in window)) {
+        lista = '<p class="nota">Este navegador não tem voz.</p>';
+      } else if (!vozes.length) {
+        lista = '<p class="nota">Não achei vozes em português neste celular. Veja a dica abaixo para baixar uma.</p>';
+      } else {
+        lista = '<div class="voz-lista">' + vozes.map(function (v) {
+          const sel = atual && v.voiceURI === atual.voiceURI;
+          return '<button type="button" class="voz-item' + (sel ? ' ligada' : '') + '" data-voz-uri="' + esc(v.voiceURI) + '" aria-pressed="' + !!sel + '">' +
+            '<span class="voz-marca" aria-hidden="true">' + (sel ? '●' : '○') + '</span>' +
+            '<span><b>' + esc(nomeVoz(v.name)) + '</b><br><span class="nota">' + (/BR/i.test(v.lang) ? 'Brasil' : 'Portugal') + '</span></span>' +
+            '</button>';
+        }).join('') + '</div>';
+      }
+      return '<p class="rotulo">Voz</p>' + lista +
+        '<p class="rotulo">Velocidade</p>' + grupo('velocidade', NOMES_VELOCIDADE, S.opcoes.vozVelocidade) +
+        '<p class="rotulo">Tom</p>' + grupo('tom', NOMES_TOM, S.opcoes.vozTom) +
+        '<button type="button" class="botao principal voz-ouvir" data-voz-ouvir>▶ Ouvir exemplo</button>' +
+        '<p class="nota voz-dica"><b>Quer mais vozes?</b> Elas vêm do próprio celular.<br>' +
+        '<b>iPhone:</b> Ajustes → Acessibilidade → Conteúdo Falado → Vozes → Português (Brasil). Baixe as que quiser (as "Aprimoradas" soam melhor) e abra o app de novo.<br>' +
+        '<b>Android:</b> Configurações → busque "Conversão de texto em voz" → engrenagem do mecanismo do Google → Instalar dados de voz → Português (Brasil). O Chrome costuma mostrar só uma voz por idioma, mas velocidade e tom funcionam.</p>';
+    }
+    fundo.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="Escolher a voz">' +
+      '<div class="modal-topo"><h2>Voz do treino</h2><button type="button" class="botao" data-fechar>Fechar</button></div>' +
+      '<div class="modal-corpo" data-voz-corpo>' + corpo() + '</div></div>';
+    function redesenhar() { fundo.querySelector('[data-voz-corpo]').innerHTML = corpo(); }
+    function exemplo() {
+      const ligada = S.opcoes.voz;
+      if (!ligada) S.opcoes.voz = true;   // o exemplo toca mesmo com a voz desligada
+      S.falar('Transição. Próximo: agachamento.');
+      S.opcoes.voz = ligada;
+    }
+    fundo.addEventListener('click', function (ev) {
+      if (ev.target === fundo || ev.target.closest('[data-fechar]')) { fundo.remove(); return; }
+      const b = ev.target.closest('button');
+      if (!b) return;
+      if (b.dataset.vozUri !== undefined) { S.mudarOpcao('vozNome', b.dataset.vozUri); redesenhar(); exemplo(); }
+      else if (b.dataset.vozVelocidade) { S.mudarOpcao('vozVelocidade', b.dataset.vozVelocidade); redesenhar(); exemplo(); }
+      else if (b.dataset.vozTom) { S.mudarOpcao('vozTom', b.dataset.vozTom); redesenhar(); exemplo(); }
+      else if (b.hasAttribute('data-voz-ouvir')) exemplo();
+    });
+    // As vozes às vezes chegam um pouco depois de abrir o app
+    if ('speechSynthesis' in window && speechSynthesis.addEventListener) {
+      const aoMudar = function () { if (fundo.isConnected) redesenhar(); else speechSynthesis.removeEventListener('voiceschanged', aoMudar); };
+      speechSynthesis.addEventListener('voiceschanged', aoMudar);
+    }
+    document.body.appendChild(fundo);
+  }
+
   document.addEventListener('click', function (ev) {
+    if (ev.target.closest('button[data-config-voz]')) { abrirEscolherVoz(); return; }
     const bt = ev.target.closest('button[data-opcao]');
     if (!bt) return;
     const nome = bt.dataset.opcao;
@@ -50,7 +127,41 @@
     document.querySelectorAll('.opcoes').forEach(function (el) {
       el.outerHTML = htmlOpcoes(el.classList.contains('claro'));
     });
+    if (nome === 'bloqueio') {
+      if (S.opcoes.bloqueio && window.aviso) window.aviso('Cartão na tela bloqueada ligado. Pode pausar outra música que estiver tocando.');
+      sincronizarBloqueio();
+    }
   });
+
+  // ---------- Cartão na tela bloqueada ----------
+  function sincronizarBloqueio() {
+    if (!tela || naResumo) return;
+    if (S.opcoes.bloqueio) {
+      TB.ligar({
+        retomar: function () { if (!naResumo && !crono.rodando()) { crono.iniciar(); S.reativarSom(); desenhar(); } },
+        pausar: function () { if (!naResumo && crono.rodando()) { crono.pausar(); S.calar(); desenhar(); } },
+        pular: function () { if (!naResumo) { crono.pular(); desenhar(); } },
+        voltar: function () { if (!naResumo) { crono.voltar(); desenhar(); } }
+      });
+      desenhar();
+    } else {
+      TB.desligar();
+    }
+  }
+  function atualizarBloqueio(e, f, rodando) {
+    if (!TB.ativo()) return;
+    const bloco = treino.blocos[f.bloco];
+    const titulo = f.tipo === 'execucao' ? f.titulo : (f.tipo === 'preparacao' ? 'Prepare-se' : NOMES_FASE[f.tipo]);
+    TB.atualizar({
+      chave: e.indice + '|' + rodando,
+      titulo: titulo,
+      subtitulo: NOMES_FASE[f.tipo] + ' · ' + (f.proximo ? 'Próximo: ' + f.proximo : 'Último exercício!'),
+      album: 'Passagem ' + f.passagem + ' de ' + bloco.passagens + ' · Forja Timer',
+      duracao: f.duracao,
+      decorrido: f.duracao - e.restanteFase / 1000,
+      rodando: rodando
+    });
+  }
 
   // ---------- Frases da voz ----------
   function frase(f) {
@@ -120,11 +231,13 @@
     document.addEventListener('visibilitychange', desenhar);
 
     intervalo = setInterval(desenhar, 100);
+    sincronizarBloqueio();
     desenhar();
   }
 
   function fechar() {
     clearInterval(intervalo);
+    TB.desligar();
     S.calar();
     S.manterTelaAcesa(false);
     window.removeEventListener('popstate', voltarDoCelular);
@@ -144,6 +257,7 @@
 
   // ---------- Cliques ----------
   function cliqueTela(ev) {
+    S.reativarSom(); // qualquer toque religa o som se o celular tiver cortado
     const bt = ev.target.closest('button[data-tt]');
     if (!bt) return;
     switch (bt.dataset.tt) {
@@ -216,7 +330,7 @@
           S.trocaFase(f.tipo);
           S.falar(frase(f));
         } else if (e.segundoTela !== ultimoSeg && e.segundoTela >= 1 && e.segundoTela <= 3 &&
-                   document.visibilityState === 'visible') {
+                   (document.visibilityState === 'visible' || TB.ativo())) {
           S.bipe();
         }
       } catch (erro) { /* um sinal com problema não pode parar o relógio */ }
@@ -247,6 +361,7 @@
     v('contador').textContent = 'Fase ' + (e.indice + 1) + ' de ' + fases.length;
     v('icone').textContent = rodando ? '⏸' : '▶';
     v('rotulo').textContent = rodando ? 'Pausar' : (crono.comecouEm === null ? 'Iniciar' : 'Retomar');
+    try { atualizarBloqueio(e, f, rodando); } catch (erro) { /* o cartão nunca pode parar o relógio */ }
   }
 
   // ---------- Resumo ----------
@@ -254,6 +369,7 @@
     naResumo = true;
     clearInterval(intervalo);
     crono.pausar();
+    TB.desligar();
     const feito = Math.round(crono.tempoTreinado() / 1000);
     const real = crono.comecouEm ? Math.round(((crono.terminouEm || Date.now()) - crono.comecouEm) / 1000) : 0;
     const passagens = crono.passagensConcluidas(treino);

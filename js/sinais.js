@@ -5,13 +5,13 @@
  * então funcionam sem internet.
  *
  * Importante no iPhone: som e voz só são liberados depois de um toque
- * da pessoa. Por isso `destravar()` é chamado no botão "Iniciar".
+ * da pessoa. Por isso "destravar()" é chamado no botão "Iniciar".
  */
 (function () {
   'use strict';
 
   const CHAVE_OPCOES = 'portela-timer:opcoes';
-  const opcoes = Object.assign({ som: true, voz: true, vibracao: true }, lerOpcoes());
+  const opcoes = Object.assign({ som: true, voz: true, vibracao: true, bloqueio: false }, lerOpcoes());
 
   function lerOpcoes() {
     try { return JSON.parse(localStorage.getItem(CHAVE_OPCOES)) || {}; } catch (e) { return {}; }
@@ -21,15 +21,39 @@
   }
 
   // ---------- Som ----------
+  // O iPhone pode "interromper" o som (notificação, ligação, a própria voz).
+  // Por isso: qualquer estado diferente de "running" tenta religar, e num
+  // toque da pessoa, se não religou, criamos um canal de som novo.
   let ctx = null;
-  function audio() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ctx = new AC();
-    }
-    if (ctx.state === 'suspended') ctx.resume();
+  function novoCanal() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (ctx) try { ctx.close(); } catch (e) { /* ignora */ }
+    ctx = new AC();
     return ctx;
+  }
+  function religar() {
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
+      try { const p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignora */ }
+    }
+  }
+  function audio() {
+    if (!ctx || ctx.state === 'closed') novoCanal();
+    religar();
+    return ctx;
+  }
+  // Chamado em qualquer toque na tela do treino
+  function reativarSom() {
+    try {
+      if (!ctx || ctx.state === 'closed') { novoCanal(); return; }
+      if (ctx.state !== 'running') {
+        const velho = ctx;
+        religar();
+        setTimeout(function () {
+          if (ctx === velho && velho.state !== 'running') { novoCanal(); nota(1, 0.02, 0, 0.0001); }
+        }, 300);
+      }
+    } catch (e) { /* ignora */ }
   }
 
   // Toca uma nota: frequência (Hz), duração (s), atraso (s).
@@ -59,7 +83,7 @@
   // Bipe curto dos 3 últimos segundos
   function bipe() {
     if (opcoes.som) nota(880, 0.12, 0, 0.22);
-    vibrar(60);
+    vibrar(150);
   }
 
   // Som da troca de fase: diferente para "começar a treinar" e "parar"
@@ -83,12 +107,27 @@
   }
 
   // ---------- Voz ----------
+  // A pessoa pode escolher a voz (entre as de português que o celular tem),
+  // a velocidade e o tom. Guardamos o "voiceURI" da voz escolhida.
+  const VELOCIDADES = { devagar: 0.85, normal: 1.05, rapido: 1.3 };
+  const TONS = { grave: 0.75, normal: 1, agudo: 1.3 };
+  if (!VELOCIDADES[opcoes.vozVelocidade]) opcoes.vozVelocidade = 'normal';
+  if (!TONS[opcoes.vozTom]) opcoes.vozTom = 'normal';
+
   let vozPt = null;
+  function vozesPortugues() {
+    if (!('speechSynthesis' in window)) return [];
+    const vozes = speechSynthesis.getVoices().filter(function (v) { return /^pt/i.test(v.lang); });
+    // Brasil primeiro, depois Portugal; dentro de cada um, por nome
+    return vozes.sort(function (a, b) {
+      const ba = /BR/i.test(a.lang) ? 0 : 1, bb = /BR/i.test(b.lang) ? 0 : 1;
+      return ba - bb || a.name.localeCompare(b.name);
+    });
+  }
   function escolherVoz() {
-    if (!('speechSynthesis' in window)) return;
-    const vozes = speechSynthesis.getVoices();
-    vozPt = vozes.find(function (v) { return /pt[-_]BR/i.test(v.lang); }) ||
-            vozes.find(function (v) { return /^pt/i.test(v.lang); }) || null;
+    const vozes = vozesPortugues();
+    vozPt = vozes.find(function (v) { return v.voiceURI === opcoes.vozNome; }) ||
+            vozes.find(function (v) { return /BR/i.test(v.lang); }) || vozes[0] || null;
   }
   if ('speechSynthesis' in window) {
     escolherVoz();
@@ -100,10 +139,13 @@
     try {
       speechSynthesis.cancel(); // não deixa frases acumularem
       const u = new SpeechSynthesisUtterance(texto);
-      u.lang = 'pt-BR';
+      u.lang = vozPt ? vozPt.lang : 'pt-BR';
       if (vozPt) u.voice = vozPt;
-      u.rate = 1.05;
+      u.rate = VELOCIDADES[opcoes.vozVelocidade];
+      u.pitch = TONS[opcoes.vozTom];
       u.volume = 1;
+      // No iPhone a voz às vezes "rouba" o canal dos bipes: religamos ao terminar
+      u.onend = religar;
       speechSynthesis.speak(u);
     } catch (e) { /* ignora */ }
   }
@@ -143,13 +185,20 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') {
       if (querTelaAcesa && !trava) pedirTrava();
-      if (ctx && ctx.state === 'suspended') ctx.resume();
+      religar();
     }
   });
 
   window.Sinais = {
     opcoes: opcoes,
-    mudarOpcao: function (nome, valor) { opcoes[nome] = valor; salvarOpcoes(); if (nome === 'voz' && !valor) calar(); },
+    mudarOpcao: function (nome, valor) {
+      opcoes[nome] = valor; salvarOpcoes();
+      if (nome === 'voz' && !valor) calar();
+      if (nome === 'vozNome') escolherVoz();
+    },
+    vozesPortugues: vozesPortugues,
+    vozAtual: function () { return vozPt; },
+    reativarSom: reativarSom,
     temVibracao: function () { return !!navigator.vibrate; },
     temTelaAcesa: function () { return 'wakeLock' in navigator; },
     bipe: bipe,
