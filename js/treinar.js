@@ -13,6 +13,7 @@
   const TB = window.TelaBloqueada;
 
   const NOMES_FASE = { preparacao: 'Preparação', execucao: 'Execução', transicao: 'Transição', descanso: 'Descanso' };
+  const CORES_FASE = { preparacao: '#FFB627', execucao: '#12A150', transicao: '#1E7BD6', descanso: '#7B4DD6' };
 
   let tela = null;        // elemento da tela cheia
   let treino = null;
@@ -48,7 +49,6 @@
 
   // ---------- Janela "Escolher voz" ----------
   const NOMES_VELOCIDADE = { devagar: 'Devagar', normal: 'Normal', rapido: 'Rápido' };
-  const NOMES_TOM = { grave: 'Grave', normal: 'Normal', agudo: 'Agudo' };
   // "Microsoft Maria - Portuguese (Brazil)" → "Maria"; "Luciana (Aprimorada)" → "Luciana (Aprimorada)"
   function nomeVoz(n) {
     const limpo = n.replace(/^(Microsoft|Google|Apple)\s+/i, '')
@@ -67,29 +67,28 @@
       }).join('') + '</div>';
     }
     function corpo() {
-      const vozes = S.vozesPortugues();
-      const atual = S.vozAtual();
       let lista;
       if (!('speechSynthesis' in window)) {
         lista = '<p class="nota">Este navegador não tem voz.</p>';
-      } else if (!vozes.length) {
-        lista = '<p class="nota">Não achei vozes em português neste celular. Veja a dica abaixo para baixar uma.</p>';
+      } else if (!S.vozPara('feminina')) {
+        lista = '<p class="nota">Não achei voz do Brasil neste celular. Veja a dica abaixo para baixar uma.</p>';
       } else {
-        lista = '<div class="voz-lista">' + vozes.map(function (v) {
-          const sel = atual && v.voiceURI === atual.voiceURI;
-          return '<button type="button" class="voz-item' + (sel ? ' ligada' : '') + '" data-voz-uri="' + esc(v.voiceURI) + '" aria-pressed="' + !!sel + '">' +
+        lista = '<div class="voz-lista">' + ['feminina', 'masculina'].map(function (g) {
+          const r = S.vozPara(g);
+          const sel = S.opcoes.vozGenero === g;
+          const detalhe = r.exata ? 'Voz: ' + esc(nomeVoz(r.voz.name)) : 'Este celular não tem voz ' + g + '. Uso a voz ' + esc(nomeVoz(r.voz.name)) + ' com o tom ' + (g === 'masculina' ? 'mais grave' : 'mais agudo') + '.';
+          return '<button type="button" class="voz-item' + (sel ? ' ligada' : '') + '" data-voz-genero="' + g + '" aria-pressed="' + sel + '">' +
             '<span class="voz-marca" aria-hidden="true">' + (sel ? '●' : '○') + '</span>' +
-            '<span><b>' + esc(nomeVoz(v.name)) + '</b><br><span class="nota">' + (/BR/i.test(v.lang) ? 'Brasil' : 'Portugal') + '</span></span>' +
+            '<span><b>' + (g === 'feminina' ? '👩 Feminina' : '👨 Masculina') + '</b><br><span class="nota">' + detalhe + '</span></span>' +
             '</button>';
         }).join('') + '</div>';
       }
-      return '<p class="rotulo">Voz</p>' + lista +
+      return '<p class="rotulo">Voz (português do Brasil)</p>' + lista +
         '<p class="rotulo">Velocidade</p>' + grupo('velocidade', NOMES_VELOCIDADE, S.opcoes.vozVelocidade) +
-        '<p class="rotulo">Tom</p>' + grupo('tom', NOMES_TOM, S.opcoes.vozTom) +
         '<button type="button" class="botao principal voz-ouvir" data-voz-ouvir>▶ Ouvir exemplo</button>' +
-        '<p class="nota voz-dica"><b>Quer mais vozes?</b> Elas vêm do próprio celular.<br>' +
-        '<b>iPhone:</b> Ajustes → Acessibilidade → Conteúdo Falado → Vozes → Português (Brasil). Baixe as que quiser (as "Aprimoradas" soam melhor) e abra o app de novo.<br>' +
-        '<b>Android:</b> Configurações → busque "Conversão de texto em voz" → engrenagem do mecanismo do Google → Instalar dados de voz → Português (Brasil). O Chrome costuma mostrar só uma voz por idioma, mas velocidade e tom funcionam.</p>';
+        '<p class="nota voz-dica"><b>Falta a voz feminina ou a masculina?</b> As vozes vêm do próprio celular.<br>' +
+        '<b>iPhone:</b> Ajustes → Acessibilidade → Conteúdo Falado → Vozes → Português (Brasil). Baixe a Luciana (feminina) e o Felipe (masculina) e abra o app de novo.<br>' +
+        '<b>Android:</b> Configurações → busque "Conversão de texto em voz" → engrenagem do mecanismo do Google → Instalar dados de voz → Português (Brasil). Se aparecer só uma voz, o app ajusta o tom para a outra opção.</p>';
     }
     fundo.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="Escolher a voz">' +
       '<div class="modal-topo"><h2>Voz do treino</h2><button type="button" class="botao" data-fechar>Fechar</button></div>' +
@@ -105,9 +104,8 @@
       if (ev.target === fundo || ev.target.closest('[data-fechar]')) { fundo.remove(); return; }
       const b = ev.target.closest('button');
       if (!b) return;
-      if (b.dataset.vozUri !== undefined) { S.mudarOpcao('vozNome', b.dataset.vozUri); redesenhar(); exemplo(); }
+      if (b.dataset.vozGenero) { S.mudarOpcao('vozGenero', b.dataset.vozGenero); redesenhar(); exemplo(); }
       else if (b.dataset.vozVelocidade) { S.mudarOpcao('vozVelocidade', b.dataset.vozVelocidade); redesenhar(); exemplo(); }
-      else if (b.dataset.vozTom) { S.mudarOpcao('vozTom', b.dataset.vozTom); redesenhar(); exemplo(); }
       else if (b.hasAttribute('data-voz-ouvir')) exemplo();
     });
     // As vozes às vezes chegam um pouco depois de abrir o app
@@ -159,7 +157,12 @@
       album: 'Passagem ' + f.passagem + ' de ' + bloco.passagens + ' · Forja Timer',
       duracao: f.duracao,
       decorrido: f.duracao - e.restanteFase / 1000,
-      rodando: rodando
+      rodando: rodando,
+      numero: numeroTela(e.segundoTela),
+      fase: NOMES_FASE[f.tipo],
+      nomeCurto: f.tipo === 'execucao' ? f.titulo : (f.proximo ? 'Próximo: ' + f.proximo : ''),
+      cor: CORES_FASE[f.tipo],
+      corTexto: f.tipo === 'preparacao' ? '#2B1F00' : '#FFFFFF'
     });
   }
 

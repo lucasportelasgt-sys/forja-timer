@@ -107,27 +107,47 @@
   }
 
   // ---------- Voz ----------
-  // A pessoa pode escolher a voz (entre as de português que o celular tem),
-  // a velocidade e o tom. Guardamos o "voiceURI" da voz escolhida.
+  // Duas opções: voz feminina ou masculina, sempre do Brasil.
+  // Os celulares não dizem se a voz é de homem ou de mulher, então
+  // reconhecemos pelo nome (Luciana, Maria, Felipe, Daniel...). Se o celular
+  // não tiver a voz pedida, usamos a voz do Brasil que houver, com o tom
+  // ajustado (mais agudo para feminina, mais grave para masculina).
   const VELOCIDADES = { devagar: 0.85, normal: 1.05, rapido: 1.3 };
-  const TONS = { grave: 0.75, normal: 1, agudo: 1.3 };
   if (!VELOCIDADES[opcoes.vozVelocidade]) opcoes.vozVelocidade = 'normal';
-  if (!TONS[opcoes.vozTom]) opcoes.vozTom = 'normal';
+  if (opcoes.vozGenero !== 'masculina') opcoes.vozGenero = 'feminina';
+
+  const FEMININAS = /luciana|maria|francisca|fernanda|vit[oó]ria|raquel|thalita|leila|brenda|giovanna|let[ií]cia|manuela|yara|elza|camila|helo[ií]sa|ana\b|female|feminina|mulher/i;
+  const MASCULINAS = /felipe|daniel|ant[oô]nio|f[aá]bio|j[uú]lio|humberto|donato|nicolau|val[eé]rio|cristiano|ricardo|male\b|masculin|homem/i;
+  function generoDaVoz(v) {
+    if (MASCULINAS.test(v.name) && !/female/i.test(v.name)) return 'masculina';
+    if (FEMININAS.test(v.name)) return 'feminina';
+    return null; // não dá para saber pelo nome
+  }
 
   let vozPt = null;
-  function vozesPortugues() {
+  let tomVoz = 1;
+  function vozesBrasil() {
     if (!('speechSynthesis' in window)) return [];
-    const vozes = speechSynthesis.getVoices().filter(function (v) { return /^pt/i.test(v.lang); });
-    // Brasil primeiro, depois Portugal; dentro de cada um, por nome
-    return vozes.sort(function (a, b) {
-      const ba = /BR/i.test(a.lang) ? 0 : 1, bb = /BR/i.test(b.lang) ? 0 : 1;
-      return ba - bb || a.name.localeCompare(b.name);
-    });
+    return speechSynthesis.getVoices().filter(function (v) { return /^pt[-_]BR/i.test(v.lang); });
+  }
+  // Para cada gênero: a voz usada e se ela é "de verdade" daquele gênero
+  function vozPara(genero) {
+    const vozes = vozesBrasil();
+    if (!vozes.length) return null;
+    // vozes do próprio celular (offline) primeiro: funcionam sem internet
+    const ordenadas = vozes.slice().sort(function (a, b) { return (b.localService ? 1 : 0) - (a.localService ? 1 : 0); });
+    const certa = ordenadas.find(function (v) { return generoDaVoz(v) === genero; });
+    if (certa) return { voz: certa, exata: true };
+    const neutra = ordenadas.find(function (v) { return generoDaVoz(v) === null; }) || ordenadas[0];
+    // sem gênero no nome conta como feminina (é o padrão dos celulares)
+    return { voz: neutra, exata: genero === 'feminina' && generoDaVoz(neutra) === null };
   }
   function escolherVoz() {
-    const vozes = vozesPortugues();
-    vozPt = vozes.find(function (v) { return v.voiceURI === opcoes.vozNome; }) ||
-            vozes.find(function (v) { return /BR/i.test(v.lang); }) || vozes[0] || null;
+    const r = vozPara(opcoes.vozGenero);
+    vozPt = r ? r.voz : null;
+    // Voz sem gênero no nome (ex.: "Português do Brasil" do Android) costuma ser feminina
+    const generoReal = r ? (generoDaVoz(r.voz) || 'feminina') : opcoes.vozGenero;
+    tomVoz = generoReal === opcoes.vozGenero ? 1 : (opcoes.vozGenero === 'masculina' ? 0.7 : 1.25);
   }
   if ('speechSynthesis' in window) {
     escolherVoz();
@@ -139,10 +159,11 @@
     try {
       speechSynthesis.cancel(); // não deixa frases acumularem
       const u = new SpeechSynthesisUtterance(texto);
-      u.lang = vozPt ? vozPt.lang : 'pt-BR';
+      if (speechSynthesis.paused) speechSynthesis.resume(); // iPhone às vezes fica "pausado"
+      u.lang = 'pt-BR';
       if (vozPt) u.voice = vozPt;
       u.rate = VELOCIDADES[opcoes.vozVelocidade];
-      u.pitch = TONS[opcoes.vozTom];
+      u.pitch = tomVoz;
       u.volume = 1;
       // No iPhone a voz às vezes "rouba" o canal dos bipes: religamos ao terminar
       u.onend = religar;
@@ -194,9 +215,11 @@
     mudarOpcao: function (nome, valor) {
       opcoes[nome] = valor; salvarOpcoes();
       if (nome === 'voz' && !valor) calar();
-      if (nome === 'vozNome') escolherVoz();
+      // Religar a voz: falar já, dentro do toque, destrava o leitor de voz do iPhone
+      if (nome === 'voz' && valor) falar('Voz ligada');
+      if (nome === 'vozGenero') escolherVoz();
     },
-    vozesPortugues: vozesPortugues,
+    vozPara: vozPara,
     vozAtual: function () { return vozPt; },
     reativarSom: reativarSom,
     temVibracao: function () { return !!navigator.vibrate; },

@@ -51,6 +51,32 @@
     return el;
   }
 
+  // Desenha a "capa" do cartão: o número gigante na cor da fase.
+  // É a parte do cartão que mais aparece na tela bloqueada.
+  let tela = null;
+  function capa(info) {
+    try {
+      if (!tela) { tela = document.createElement('canvas'); tela.width = tela.height = 512; }
+      const c = tela.getContext('2d');
+      c.fillStyle = info.cor || '#1D1C21';
+      c.fillRect(0, 0, 512, 512);
+      c.fillStyle = info.corTexto || '#FFFFFF';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      c.font = '800 44px ' + fonte;
+      c.fillText((info.rodando ? info.fase : 'PAUSADO').toUpperCase(), 256, 62);
+      const n = String(info.numero);
+      c.font = '900 ' + (n.length > 2 ? 200 : 330) + 'px ' + fonte;
+      c.fillText(n, 256, 280);
+      c.font = '700 38px ' + fonte;
+      let nome = info.nomeCurto || '';
+      while (nome.length > 3 && c.measureText(nome).width > 470) nome = nome.slice(0, -2) + '…';
+      c.fillText(nome, 256, 462);
+      return tela.toDataURL('image/png');
+    } catch (e) { return null; }
+  }
+
   function acao(nome, fn) {
     if (window.TelaBloqueada) window.TelaBloqueada._acoes[nome] = fn;
     try { ms.setActionHandler(nome, fn); } catch (e) { /* ação não suportada */ }
@@ -73,7 +99,8 @@
   }
 
   // Chamado a cada redesenho da tela do treino
-  // info = { chave, titulo, subtitulo, album, duracao (s), decorrido (s), rodando }
+  // info = { chave, titulo, subtitulo, album, duracao (s), decorrido (s), rodando,
+  //          numero (o que está na tela), fase, nomeCurto, cor, corTexto }
   function atualizar(info) {
     if (!ativo) return;
     const a = elemento();
@@ -81,14 +108,17 @@
     if (info.rodando && a.paused) { const p = a.play(); if (p && p.catch) p.catch(function () {}); }
     if (!info.rodando && !a.paused) a.pause();
 
-    if (info.chave !== ultimaChave) {
-      ultimaChave = info.chave;
+    // Atualiza o cartão a cada segundo: o número vai no título e na capa
+    const chaveCartao = info.chave + '|' + info.numero;
+    if (chaveCartao !== ultimaChave) {
+      ultimaChave = chaveCartao;
+      const img = capa(info);
       try {
         ms.metadata = new MediaMetadata({
-          title: info.titulo,
+          title: info.numero + ' · ' + info.titulo,
           artist: info.subtitulo,
           album: info.album,
-          artwork: [
+          artwork: img ? [{ src: img, sizes: '512x512', type: 'image/png' }] : [
             { src: 'icones/icone-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icones/icone-512.png', sizes: '512x512', type: 'image/png' }
           ]
